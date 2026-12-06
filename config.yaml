@@ -17,6 +17,10 @@ activos:
     nombre: Render
     kraken: RENDERUSD
     coingecko: render-token
+  - simbolo: XPL
+    nombre: Plasma
+    kraken: XPLUSD
+    coingecko: plasma
 
 alertas:
   resumen_diario: true          # manda un resumen todos los días aunque no haya alertas
