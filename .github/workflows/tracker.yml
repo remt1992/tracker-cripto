@@ -1,0 +1,45 @@
+name: Tracker diario
+
+on:
+  schedule:
+    - cron: "30 0 * * *"     # 00:30 UTC = 18:30 CDMX, 30 min después del cierre diario cripto
+  workflow_dispatch:          # botón "Run workflow" para correrlo a mano
+
+permissions:
+  contents: write
+
+concurrency:
+  group: tracker
+  cancel-in-progress: false
+
+jobs:
+  correr:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - run: pip install -r requirements.txt
+
+      - name: Bajar precios, calcular y alertar
+        env:
+          POSICIONES: ${{ secrets.POSICIONES }}
+          TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          GMAIL_USUARIO: ${{ secrets.GMAIL_USUARIO }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          CORREO_DESTINO: ${{ secrets.CORREO_DESTINO }}
+          COINGECKO_API_KEY: ${{ secrets.COINGECKO_API_KEY }}
+        run: python tracker.py
+
+      - name: Publicar dashboard
+        run: |
+          git config user.name "tracker-bot"
+          git config user.email "tracker-bot@users.noreply.github.com"
+          git add docs/index.html
+          git diff --cached --quiet || git commit -m "Cierre $(date -u -d 'yesterday' +%F)"
+          git push

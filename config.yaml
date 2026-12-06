@@ -1,0 +1,33 @@
+# ==========================================================
+# Tracker de inversiones — configuración
+# Tus posiciones (precio de entrada y monto) NO van aquí:
+# van en el secret POSICIONES de GitHub (ver README).
+# ==========================================================
+
+activos:
+  - simbolo: BTC
+    nombre: Bitcoin
+    kraken: XBTUSD          # par en Kraken (fuente principal)
+    coingecko: bitcoin      # id en CoinGecko (respaldo)
+  - simbolo: SOL
+    nombre: Solana
+    kraken: SOLUSD
+    coingecko: solana
+  - simbolo: RENDER
+    nombre: Render
+    kraken: RENDERUSD
+    coingecko: render-token
+
+alertas:
+  resumen_diario: true          # manda un resumen todos los días aunque no haya alertas
+  rsi_sobrecompra: 70
+  rsi_sobreventa: 30
+  movimiento_diario_pct: 8      # avisa si el cierre se mueve más de ±8% en un día
+  cruces_medias: true           # precio vs SMA50/SMA200 y golden/death cross
+  cruce_macd: false             # pon true si quieres aviso de cruces de MACD (más ruido)
+  pnl_umbrales_pct: [-30, -20, -10, 25, 50, 100]   # avisa al cruzar estos niveles de P&L
+
+dashboard:
+  # La página de GitHub Pages es pública. Con false, tus montos y P&L
+  # solo llegan por Telegram/correo y nunca se publican.
+  mostrar_posiciones: false

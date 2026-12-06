@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tracker cripto</title>
+<script src="https://cdn.jsdelivr.net/npm/plotly.js-dist-min@2.35.2/plotly.min.js"></script>
+<style>
+  :root{--bg:#0e1116;--panel:#161b22;--line:#262d36;--txt:#e6edf3;--sub:#8b949e;--up:#2fbf71;--down:#f0544f;--neu:#d4a72c;--acc:#5b9dff}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--txt);font:14px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,sans-serif}
+  .wrap{max-width:1180px;margin:0 auto;padding:24px 18px 60px}
+  header{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:8px;margin-bottom:20px}
+  h1{font-size:22px;margin:0;letter-spacing:-.01em}
+  .sub{color:var(--sub);font-size:12.5px}
+  .cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin-bottom:18px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;cursor:pointer;transition:border-color .15s}
+  .card:hover,.card.sel{border-color:var(--acc)}
+  .card .top{display:flex;justify-content:space-between;align-items:center}
+  .sym{font-weight:700;font-size:15px}.nom{color:var(--sub);font-weight:400;margin-left:6px;font-size:12.5px}
+  .precio{font-size:24px;font-weight:650;margin:6px 0 2px;font-variant-numeric:tabular-nums}
+  .pill{font-size:11.5px;font-weight:600;padding:3px 9px;border-radius:999px}
+  .Alcista{background:rgba(47,191,113,.15);color:var(--up)}.Bajista{background:rgba(240,84,79,.15);color:var(--down)}.Neutral{background:rgba(212,167,44,.15);color:var(--neu)}
+  .up{color:var(--up)}.down{color:var(--down)}
+  .mini{display:flex;gap:14px;font-size:12.5px;color:var(--sub);margin-top:6px;flex-wrap:wrap}
+  .mini b{color:var(--txt);font-weight:600}
+  .mini b.up,.pos b.up{color:var(--up)}.mini b.down,.pos b.down{color:var(--down)}
+  .pos{margin-top:10px;padding-top:10px;border-top:1px solid var(--line);font-size:12.5px;color:var(--sub)}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 14px 6px;margin-bottom:18px}
+  .ctrl{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:6px}
+  .seg{display:inline-flex;background:#0e1116;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+  .seg button{background:none;border:0;color:var(--sub);padding:6px 11px;font:inherit;font-size:12.5px;cursor:pointer}
+  .seg button.on{background:var(--acc);color:#fff}
+  .tog{display:flex;gap:12px;font-size:12.5px;color:var(--sub)}
+  .tog label{cursor:pointer;display:flex;gap:5px;align-items:center}
+  table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums;font-size:13px}
+  th,td{padding:9px 10px;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}
+  th{color:var(--sub);font-weight:500;font-size:12px}
+  th:first-child,td:first-child{text-align:left}
+  .scroll{overflow-x:auto}
+  h2{font-size:15px;margin:0 0 10px}
+  .nota{color:var(--sub);font-size:12px;margin-top:10px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Tracker cripto</h1>
+    <div class="sub" id="meta"></div>
+  </header>
+
+  <div class="cards" id="cards"></div>
+
+  <div class="panel">
+    <div class="ctrl">
+      <h2 id="titulo" style="margin:0"></h2>
+      <div class="seg" id="periodos"></div>
+      <div class="tog">
+        <label><input type="checkbox" id="tSMA" checked> Medias 20/50/200</label>
+        <label><input type="checkbox" id="tBB"> Bollinger</label>
+        <label><input type="checkbox" id="tVela"> Velas</label>
+      </div>
+    </div>
+    <div id="grafica" style="height:640px"></div>
+  </div>
+
+  <div class="panel" style="padding-bottom:14px">
+    <h2>Rendimiento por periodo e indicadores</h2>
+    <div class="scroll"><table id="tabla"></table></div>
+    <div class="nota">Señal = suma de 4 puntos: precio &gt; SMA50, precio &gt; SMA200, SMA50 &gt; SMA200, MACD &gt; señal. 3–4 Alcista · 2 Neutral · 0–1 Bajista. Es una lectura técnica, no una recomendación de inversión.</div>
+  </div>
+</div>
+
+<script>
+const D = /*__DATOS__*/null;
+const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim();
+const fP = x => x == null ? "—" : (x >= 1 ? "$" + x.toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2}) : "$" + x.toFixed(4));
+const fPct = x => x == null ? "—" : (x >= 0 ? "+" : "") + x.toFixed(1) + "%";
+const cls = x => x == null ? "" : x >= 0 ? "up" : "down";
+let sel = D.filas[0].simbolo, periodo = 180;
+
+document.getElementById("meta").textContent = `Cierre ${D.fecha} (UTC) · actualizado ${D.generado}`;
+
+function cards(){
+  document.getElementById("cards").innerHTML = D.filas.map(f => {
+    const p = D.posiciones[f.simbolo];
+    return `<div class="card ${f.simbolo===sel?"sel":""}" data-s="${f.simbolo}">
+      <div class="top"><div><span class="sym">${f.simbolo}</span><span class="nom">${f.nombre}</span></div>
+      <span class="pill ${f.estado}">${f.estado}${f.notas.length?" · "+f.notas.join(", "):""}</span></div>
+      <div class="precio">${fP(f.precio)}</div>
+      <div class="mini"><span>Día <b class="${cls(f.r1d)}">${fPct(f.r1d)}</b></span><span>Mes <b class="${cls(f.r30d)}">${fPct(f.r30d)}</b></span><span>RSI <b>${f.rsi.toFixed(0)}</b></span></div>
+      ${p?`<div class="pos">Posición ${fP(p.valor)} · P&L <b class="${cls(p.pnl)}">${fPct(p.pnl_pct)}</b> · entrada ${fP(p.entrada_prom)}</div>`:""}
+    </div>`}).join("");
+  document.querySelectorAll(".card").forEach(c => c.onclick = () => { sel = c.dataset.s; cards(); grafica(); });
+}
+
+const PER = [["1M",30],["3M",90],["6M",180],["1A",365],["Todo",0]];
+document.getElementById("periodos").innerHTML = PER.map(([n,d]) => `<button data-d="${d}" class="${d===periodo?"on":""}">${n}</button>`).join("");
+document.querySelectorAll("#periodos button").forEach(b => b.onclick = () => {
+  periodo = +b.dataset.d; document.querySelectorAll("#periodos button").forEach(x => x.classList.toggle("on", x===b)); grafica();
+});
+["tSMA","tBB","tVela"].forEach(id => document.getElementById(id).onchange = grafica);
+
+function grafica(){
+  const s = D.series[sel], f = D.filas.find(x => x.simbolo===sel);
+  document.getElementById("titulo").textContent = `${f.nombre} (${sel})`;
+  const n = s.fechas.length, i0 = periodo ? Math.max(0, n - periodo) : 0;
+  const cut = a => a.slice(i0), x = cut(s.fechas);
+  const t = [];
+  if (document.getElementById("tVela").checked)
+    t.push({type:"candlestick",x,open:cut(s.open),high:cut(s.high),low:cut(s.low),close:cut(s.close),name:"Precio",
+      increasing:{line:{color:css("--up")}},decreasing:{line:{color:css("--down")}},yaxis:"y"});
+  else
+    t.push({x,y:cut(s.close),name:"Cierre",line:{color:"#e6edf3",width:2},yaxis:"y"});
+  if (document.getElementById("tBB").checked){
+    t.push({x,y:cut(s.bb_sup),name:"Bollinger sup",line:{color:"rgba(91,157,255,.5)",width:1},yaxis:"y"});
+    t.push({x,y:cut(s.bb_inf),name:"Bollinger inf",line:{color:"rgba(91,157,255,.5)",width:1},fill:"tonexty",fillcolor:"rgba(91,157,255,.07)",yaxis:"y"});
+  }
+  if (document.getElementById("tSMA").checked){
+    t.push({x,y:cut(s.sma20),name:"SMA20",line:{color:"#5b9dff",width:1.3},yaxis:"y"});
+    t.push({x,y:cut(s.sma50),name:"SMA50",line:{color:"#d4a72c",width:1.3},yaxis:"y"});
+    t.push({x,y:cut(s.sma200),name:"SMA200",line:{color:"#c06ddb",width:1.5},yaxis:"y"});
+  }
+  const p = D.posiciones[sel];
+  t.push({x,y:cut(s.rsi),name:"RSI 14",line:{color:"#5b9dff",width:1.5},yaxis:"y2"});
+  t.push({x,y:cut(s.macd_hist),name:"MACD hist",type:"bar",marker:{color:cut(s.macd_hist).map(v=>v>=0?"rgba(47,191,113,.6)":"rgba(240,84,79,.6)")},yaxis:"y3"});
+  t.push({x,y:cut(s.macd),name:"MACD",line:{color:"#e6edf3",width:1.2},yaxis:"y3"});
+  t.push({x,y:cut(s.macd_senal),name:"Señal",line:{color:"#d4a72c",width:1.2},yaxis:"y3"});
+  const shapes = [70,30].map(v => ({type:"line",xref:"paper",x0:0,x1:1,yref:"y2",y0:v,y1:v,line:{color:v===70?css("--down"):css("--up"),width:1,dash:"dot"}}));
+  if (p) shapes.push({type:"line",xref:"paper",x0:0,x1:1,yref:"y",y0:p.entrada_prom,y1:p.entrada_prom,line:{color:"#ffffff",width:1,dash:"dash"}});
+  const ax = {gridcolor:css("--line"),zerolinecolor:css("--line"),color:css("--sub")};
+  Plotly.react("grafica", t, {
+    paper_bgcolor:"rgba(0,0,0,0)",plot_bgcolor:"rgba(0,0,0,0)",font:{color:css("--txt"),size:11},
+    margin:{l:60,r:20,t:10,b:30},showlegend:true,legend:{orientation:"h",y:1.06,x:0,font:{size:11}},hovermode:"x unified",
+    xaxis:{...ax,rangeslider:{visible:false},type:"date"},
+    yaxis:{...ax,domain:[.42,1],title:"USD",type:"log"},
+    yaxis2:{...ax,domain:[.22,.38],title:"RSI",range:[0,100]},
+    yaxis3:{...ax,domain:[0,.18],title:"MACD"},
+    shapes, annotations: p ? [{xref:"paper",x:1,yref:"y",y:Math.log10(p.entrada_prom),text:"tu entrada",showarrow:false,xanchor:"right",yanchor:"bottom",font:{size:10,color:"#fff"}}] : []
+  }, {responsive:true,displayModeBar:false});
+}
+
+function tabla(){
+  const h = ["Activo","Precio","1D","1S","1M","3M","YTD","1A","RSI","vs SMA50","vs SMA200","Volat. 30d","Drawdown","Señal"];
+  document.getElementById("tabla").innerHTML = "<tr>"+h.map(x=>`<th>${x}</th>`).join("")+"</tr>" + D.filas.map(f =>
+    `<tr><td><b>${f.simbolo}</b></td><td>${fP(f.precio)}</td>`+
+    ["r1d","r7d","r30d","r90d","rytd","r365d"].map(k=>`<td class="${cls(f[k])}">${fPct(f[k])}</td>`).join("")+
+    `<td>${f.rsi.toFixed(0)}</td><td class="${cls(f.vs_sma50)}">${fPct(f.vs_sma50)}</td><td class="${cls(f.vs_sma200)}">${fPct(f.vs_sma200)}</td>`+
+    `<td>${f.vol30==null?"—":f.vol30.toFixed(0)+"%"}</td><td class="down">${fPct(f.drawdown)}</td><td><span class="pill ${f.estado}">${f.estado} ${f.puntos}/4</span></td></tr>`
+  ).join("");
+}
+cards(); grafica(); tabla();
+</script>
+</body>
+</html>

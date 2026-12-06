@@ -1,0 +1,12 @@
+{
+  "BTC": [
+    {"entrada": 82000, "invertido_usd": 1500, "fecha": "2025-03-10"},
+    {"entrada": 95000, "invertido_usd": 500}
+  ],
+  "SOL": [
+    {"entrada": 140, "cantidad": 10, "stop_loss": 95}
+  ],
+  "RENDER": [
+    {"entrada": 5.2, "invertido_usd": 800, "take_profit": 12}
+  ]
+}
