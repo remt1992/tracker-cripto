@@ -249,6 +249,10 @@ def evaluar_alertas(sim, df, cfg, pos):
     return al
 
 
+def alertas_publicas(alertas):
+    return [a for a in alertas if not a.startswith(("💰", "🛑", "🎯"))]
+
+
 # ---------------------------------------------------------------- formato
 def fmt_precio(x):
     if x is None or pd.isna(x):
@@ -398,7 +402,12 @@ def main():
     url = cfg.get("dashboard", {}).get("url")
     if url:
         texto += f"\n\n<a href=\"{url}\">Ver dashboard y análisis completo</a>"
-    print(texto)
+    if os.getenv("GITHUB_ACTIONS"):
+        # Los logs de un repo público son visibles para cualquiera: nunca imprimir montos ni P&L
+        print(armar_mensaje(fecha, filas, alertas_publicas(alertas), {}, an, mtf))
+        print("Posiciones cargadas:", ", ".join(f"{k} ({len(v)} compras)" for k, v in posiciones_raw.items()) or "ninguna")
+    else:
+        print(texto)
 
     if DEMO:
         print("\n[demo] No se mandan mensajes.")
