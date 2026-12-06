@@ -324,6 +324,7 @@ def generar_dashboard(series, filas, posiciones, mostrar_pos, fecha):
     html = plantilla.replace("/*__DATOS__*/null", json.dumps(datos, ensure_ascii=False))
     (RAIZ / "docs").mkdir(exist_ok=True)
     (RAIZ / "docs" / "index.html").write_text(html, encoding="utf-8")
+    (RAIZ / "index.html").write_text(html, encoding="utf-8")   # GitHub Pages desde la raíz
 
 
 # ---------------------------------------------------------------- main
