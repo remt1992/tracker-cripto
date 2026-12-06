@@ -9,6 +9,7 @@ Uso:
   python tracker.py            # datos reales
   python tracker.py --demo     # datos simulados, no manda mensajes
 """
+import html as _html
 import json
 import math
 import os
@@ -23,6 +24,8 @@ import numpy as np
 import pandas as pd
 import requests
 import yaml
+
+import analisis
 
 RAIZ = Path(__file__).parent
 DEMO = "--demo" in sys.argv
@@ -256,12 +259,18 @@ def fmt_pct(x):
     return "—" if x is None or pd.isna(x) else f"{x:+.1f}%"
 
 
-def armar_mensaje(fecha, filas, alertas, posiciones):
+def armar_mensaje(fecha, filas, alertas, posiciones, an=None, mtf=None):
     lineas = [f"<b>📊 Cierre {fecha}</b>"]
     total_costo = total_valor = 0
     for f in filas:
         lineas.append(f"\n<b>{f['simbolo']}</b> {fmt_precio(f['precio'])} ({fmt_pct(f['r1d'])} día, "
-                      f"{fmt_pct(f['r30d'])} mes) · RSI {f['rsi']:.0f} · {f['estado']}")
+                      f"{fmt_pct(f['r30d'])} mes) · RSI {f['rsi']:.0f}")
+        if mtf and f["simbolo"] in mtf:
+            e = {k: mtf[f["simbolo"]][k]["estado"] for k in ("diario", "semanal", "mensual", "largo")}
+            ic = {"Alcista": "🟢", "Neutral": "🟡", "Bajista": "🔴"}
+            lineas.append(f"   D {ic[e['diario']]} · S {ic[e['semanal']]} · M {ic[e['mensual']]} · LP {ic[e['largo']]}")
+        if an and an["activos"].get(f["simbolo"], {}).get("resumen"):
+            lineas.append(f"   <i>{_html.escape(an['activos'][f['simbolo']]['resumen'])}</i>")
         pos = posiciones.get(f["simbolo"])
         if pos:
             total_costo += pos["costo"]
@@ -271,6 +280,8 @@ def armar_mensaje(fecha, filas, alertas, posiciones):
     if total_costo:
         lineas.append(f"\n<b>Portafolio:</b> {fmt_precio(total_valor)} · P&L "
                       f"{fmt_precio(total_valor - total_costo)} ({fmt_pct((total_valor / total_costo - 1) * 100)})")
+    if an and an.get("mercado"):
+        lineas.append(f"\n<b>🧠 Lectura general</b>\n{_html.escape(an['mercado'])}")
     if alertas:
         lineas.append("\n<b>⚠️ Alertas</b>")
         lineas += alertas
@@ -307,12 +318,13 @@ def a_serie(s):
     return [None if pd.isna(v) else round(float(v), 8) for v in s]
 
 
-def generar_dashboard(series, filas, posiciones, mostrar_pos, fecha):
+def generar_dashboard(series, filas, posiciones, mostrar_pos, fecha, an=None, mtf=None, url=None):
     datos = {
         "fecha": fecha,
         "generado": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
         "filas": filas,
         "posiciones": posiciones if mostrar_pos else {},
+        "analisis": an, "mtf": mtf,
         "series": {
             sim: {"fechas": [d.strftime("%Y-%m-%d") for d in df.index],
                   **{k: a_serie(df[k]) for k in ("open", "high", "low", "close", "sma20", "sma50", "sma200",
@@ -332,7 +344,7 @@ def main():
     cfg = yaml.safe_load((RAIZ / "config.yaml").read_text(encoding="utf-8"))
     cfg_al = cfg.get("alertas", {})
     posiciones_raw = cargar_posiciones()
-    series, filas, alertas, posiciones = {}, [], [], {}
+    series, filas, alertas, posiciones, mtf = {}, [], [], {}, {}
     fallas = []
 
     for activo in cfg["activos"]:
@@ -345,6 +357,7 @@ def main():
             continue
         df = indicadores(df)
         series[sim] = df
+        mtf[sim] = analisis.metricas(df)
         u, p = df.iloc[-1], df.iloc[-2]
         estado, puntos, notas = senal(u)
         pos = None
@@ -369,8 +382,15 @@ def main():
         alertas.append("❗ Fallas al bajar datos: " + "; ".join(fallas))
 
     fecha = max(f["fecha"] for f in filas)
-    generar_dashboard(series, filas, posiciones, cfg.get("dashboard", {}).get("mostrar_posiciones", False), fecha)
-    texto = armar_mensaje(fecha, filas, alertas, posiciones)
+    cfg_an = dict(cfg.get("analisis", {}))
+    if DEMO:
+        cfg_an["usar_claude"] = cfg_an.get("usar_claude", True) and bool(os.getenv("ANTHROPIC_API_KEY"))
+    an = analisis.generar(mtf, cfg_an)
+    generar_dashboard(series, filas, posiciones, cfg.get("dashboard", {}).get("mostrar_posiciones", False), fecha, an, mtf)
+    texto = armar_mensaje(fecha, filas, alertas, posiciones, an, mtf)
+    url = cfg.get("dashboard", {}).get("url")
+    if url:
+        texto += f"\n\n<a href=\"{url}\">Ver dashboard y análisis completo</a>"
     print(texto)
 
     if DEMO:

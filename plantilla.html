@@ -40,6 +40,23 @@
   .scroll{overflow-x:auto}
   h2{font-size:15px;margin:0 0 10px}
   .nota{color:var(--sub);font-size:12px;margin-top:10px}
+  .an-head{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+  .fuente{font-size:11.5px;color:var(--sub);border:1px solid var(--line);border-radius:999px;padding:3px 10px}
+  .mercado{background:#0e1116;border:1px solid var(--line);border-radius:10px;padding:12px 14px;margin-bottom:14px;color:#c9d1d9}
+  .matriz td,.matriz th{text-align:center}.matriz tr.fila{cursor:pointer}.matriz tr.fila:hover td{background:#1b2129}
+  .matriz tr.sel td{background:rgba(91,157,255,.08)}
+  .resumen{font-size:14.5px;margin:16px 0 12px;line-height:1.5}
+  .tfs{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px}
+  .tf{background:#0e1116;border:1px solid var(--line);border-radius:10px;padding:13px 14px}
+  .tf .tt{display:flex;justify-content:space-between;align-items:center;margin-bottom:4px}
+  .tf .tt b{font-size:14px}.tf .hz{color:var(--sub);font-size:11.5px;margin-bottom:8px}
+  .chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:9px}
+  .chip{font-size:11.5px;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:2px 7px;color:var(--sub)}
+  .chip b{color:var(--txt);font-weight:600}
+  .tf p{margin:0;color:#c9d1d9;font-size:13px;line-height:1.5}
+  .niveles{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:12px;margin-top:12px}
+  .niveles>div{background:#0e1116;border:1px solid var(--line);border-radius:10px;padding:12px 14px;font-size:13px}
+  .niveles h3{font-size:12px;color:var(--sub);font-weight:500;margin:0 0 6px;text-transform:uppercase;letter-spacing:.04em}
 </style>
 </head>
 <body>
@@ -50,6 +67,16 @@
   </header>
 
   <div class="cards" id="cards"></div>
+
+  <div class="panel" style="padding-bottom:16px">
+    <div class="an-head"><h2 style="margin:0">Análisis por marco de tiempo</h2><span class="fuente" id="fuente"></span></div>
+    <div class="mercado" id="mercado"></div>
+    <div class="scroll"><table class="matriz" id="matriz"></table></div>
+    <div class="resumen" id="resumen"></div>
+    <div class="tfs" id="tfs"></div>
+    <div class="niveles" id="niveles"></div>
+    <div class="nota">Lectura técnica generada automáticamente con los cierres diarios; no es recomendación de inversión. La semana y el mes en curso son lecturas provisionales.</div>
+  </div>
 
   <div class="panel">
     <div class="ctrl">
@@ -78,6 +105,37 @@ const fP = x => x == null ? "—" : (x >= 1 ? "$" + x.toLocaleString("en-US",{mi
 const fPct = x => x == null ? "—" : (x >= 0 ? "+" : "") + x.toFixed(1) + "%";
 const cls = x => x == null ? "" : x >= 0 ? "up" : "down";
 let sel = D.filas[0].simbolo, periodo = 180;
+const esc = t => String(t ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const TF = [["diario","Diario","días a 2 semanas"],["semanal","Semanal","semanas a 2–3 meses"],["mensual","Mensual","varios meses"],["largo","Largo plazo","más de 6 meses"]];
+const chip = (k,v) => v==null ? "" : `<span class="chip">${k} <b>${v}</b></span>`;
+function chipsTF(k, b){
+  const r = b.rsi==null ? null : b.rsi.toFixed(0);
+  if (k==="diario") return chip("RSI",r)+chip("vs SMA20",fPct(b.vs_rapida_pct))+chip("vs SMA50",fPct(b.vs_lenta_pct))+chip("7 días",fPct(b.ret_7d_pct))+chip("%B Bollinger",b.bollinger_pctB);
+  if (k==="semanal") return chip("RSI sem.",r)+chip("vs SMA10s",fPct(b.vs_rapida_pct))+chip("vs SMA20s",fPct(b.vs_lenta_pct))+chip("4 semanas",fPct(b.ret_4s_pct))+(b.semana_en_curso?chip("","semana en curso"):"");
+  if (k==="mensual") return chip("RSI mens.",r)+chip("vs SMA6m",fPct(b.vs_rapida_pct))+chip("vs SMA12m",fPct(b.vs_lenta_pct))+chip("3 meses",fPct(b.ret_3m_pct))+chip("6 meses",fPct(b.ret_6m_pct));
+  return chip("vs SMA200",fPct(b.vs_sma200_pct))+chip("1 año",fPct(b.ret_1a_pct))+chip("vs máx 52s",fPct(b.dist_max_52s_pct))+chip("vs mín 52s",fPct(b.dist_min_52s_pct))+
+    (b.ultimo_cruce_50_200?chip(b.ultimo_cruce_50_200.tipo,b.ultimo_cruce_50_200.fecha):"");
+}
+function analisis(){
+  const A = D.analisis, M = D.mtf;
+  if (!A || !M) return;
+  document.getElementById("fuente").textContent = A.fuente==="claude" ? `Escrito por Claude (${A.modelo})` : "Análisis por reglas";
+  const mk = document.getElementById("mercado");
+  mk.style.display = A.mercado ? "" : "none"; mk.innerHTML = esc(A.mercado);
+  document.getElementById("matriz").innerHTML = "<tr><th>Activo</th>"+TF.map(t=>`<th>${t[1]}</th>`).join("")+"</tr>" +
+    D.filas.map(f => `<tr class="fila ${f.simbolo===sel?"sel":""}" data-s="${f.simbolo}"><td style="text-align:left"><b>${f.simbolo}</b></td>`+
+      TF.map(([k])=>{const b=M[f.simbolo][k];return `<td><span class="pill ${b.estado}">${b.estado} ${b.puntos}/${b.total}</span></td>`}).join("")+"</tr>").join("");
+  document.querySelectorAll(".matriz tr.fila").forEach(r => r.onclick = () => { sel = r.dataset.s; cards(); grafica(); analisis(); });
+  const a = A.activos[sel] || {}, m = M[sel];
+  document.getElementById("resumen").innerHTML = `<b>${sel}:</b> ${esc(a.resumen)}`;
+  document.getElementById("tfs").innerHTML = TF.map(([k,n,hz]) => `<div class="tf">
+      <div class="tt"><b>${n}</b><span class="pill ${m[k].estado}">${m[k].estado}</span></div>
+      <div class="hz">Horizonte: ${hz}</div><div class="chips">${chipsTF(k,m[k])}</div><p>${esc(a[k])}</p></div>`).join("");
+  const lv = xs => (xs||[]).filter(x=>x!=null).map(fP).join(" · ") || "—";
+  document.getElementById("niveles").innerHTML =
+    `<div><h3>Soportes</h3>${lv(a.soportes)}</div><div><h3>Resistencias</h3>${lv(a.resistencias)}</div><div><h3>Qué vigilar</h3>${esc(a.vigilar)}</div>`;
+}
+
 
 document.getElementById("meta").textContent = `Cierre ${D.fecha} (UTC) · actualizado ${D.generado}`;
 
@@ -91,7 +149,7 @@ function cards(){
       <div class="mini"><span>Día <b class="${cls(f.r1d)}">${fPct(f.r1d)}</b></span><span>Mes <b class="${cls(f.r30d)}">${fPct(f.r30d)}</b></span><span>RSI <b>${f.rsi.toFixed(0)}</b></span></div>
       ${p?`<div class="pos">Posición ${fP(p.valor)} · P&L <b class="${cls(p.pnl)}">${fPct(p.pnl_pct)}</b> · entrada ${fP(p.entrada_prom)}</div>`:""}
     </div>`}).join("");
-  document.querySelectorAll(".card").forEach(c => c.onclick = () => { sel = c.dataset.s; cards(); grafica(); });
+  document.querySelectorAll(".card").forEach(c => c.onclick = () => { sel = c.dataset.s; cards(); grafica(); analisis(); });
 }
 
 const PER = [["1M",30],["3M",90],["6M",180],["1A",365],["Todo",0]];
@@ -149,7 +207,7 @@ function tabla(){
     `<td>${f.vol30==null?"—":f.vol30.toFixed(0)+"%"}</td><td class="down">${fPct(f.drawdown)}</td><td><span class="pill ${f.estado}">${f.estado} ${f.puntos}/4</span></td></tr>`
   ).join("");
 }
-cards(); grafica(); tabla();
+cards(); grafica(); tabla(); analisis();
 </script>
 </body>
 </html>

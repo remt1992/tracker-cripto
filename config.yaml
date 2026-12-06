@@ -31,3 +31,8 @@ dashboard:
   # La página de GitHub Pages es pública. Con false, tus montos y P&L
   # solo llegan por Telegram/correo y nunca se publican.
   mostrar_posiciones: false
+  url: https://remt1992.github.io/tracker-cripto/
+
+analisis:
+  usar_claude: true             # requiere el secret ANTHROPIC_API_KEY; sin él usa análisis por reglas
+  modelo: claude-sonnet-5-5
