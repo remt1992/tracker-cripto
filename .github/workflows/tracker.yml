@@ -4,6 +4,11 @@ on:
   schedule:
     - cron: "30 0 * * *"     # 00:30 UTC = 18:30 CDMX, 30 min después del cierre diario cripto
   workflow_dispatch:          # botón "Run workflow" para correrlo a mano
+    inputs:
+      intradia:
+        description: "Usar el precio actual (vela del día en curso)"
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -27,6 +32,7 @@ jobs:
 
       - name: Bajar precios, calcular y alertar
         env:
+          INTRADIA: ${{ inputs.intradia }}
           POSICIONES: ${{ secrets.POSICIONES }}
           TELEGRAM_TOKEN: ${{ secrets.TELEGRAM_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
@@ -42,5 +48,5 @@ jobs:
           git config user.name "tracker-bot"
           git config user.email "tracker-bot@users.noreply.github.com"
           git add docs/index.html index.html
-          git diff --cached --quiet || git commit -m "Cierre $(date -u -d 'yesterday' +%F)"
+          git diff --cached --quiet || git commit -m "${{ inputs.intradia && 'Precio en vivo' || 'Cierre' }} $(date -u +%F)"
           git push

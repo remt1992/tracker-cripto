@@ -29,6 +29,8 @@ import analisis
 
 RAIZ = Path(__file__).parent
 DEMO = "--demo" in sys.argv
+# Modo en vivo: incluye la vela del día en curso (precio actual). Solo para corridas manuales.
+INTRADIA = "--intradia" in sys.argv or os.getenv("INTRADIA", "").lower() == "true"
 
 
 # ---------------------------------------------------------------- datos
@@ -93,7 +95,8 @@ def bajar(activo):
         for intento in range(3):
             try:
                 df = fn(arg)
-                df = df[df.index < _hoy_utc()]          # solo velas cerradas
+                if not INTRADIA:
+                    df = df[df.index < _hoy_utc()]      # solo velas cerradas
                 df = df[~df.index.duplicated(keep="last")].sort_index()
                 if len(df) < 30:
                     raise RuntimeError("muy pocos datos")
@@ -260,7 +263,9 @@ def fmt_pct(x):
 
 
 def armar_mensaje(fecha, filas, alertas, posiciones, an=None, mtf=None):
-    lineas = [f"<b>📊 Cierre {fecha}</b>"]
+    titulo = (f"⏱️ Precio actual ({datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M')} UTC, vela en curso)"
+              if INTRADIA else f"📊 Cierre {fecha}")
+    lineas = [f"<b>{titulo}</b>"]
     total_costo = total_valor = 0
     for f in filas:
         lineas.append(f"\n<b>{f['simbolo']}</b> {fmt_precio(f['precio'])} ({fmt_pct(f['r1d'])} día, "
@@ -322,6 +327,7 @@ def generar_dashboard(series, filas, posiciones, mostrar_pos, fecha, an=None, mt
     datos = {
         "fecha": fecha,
         "generado": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
+        "intradia": INTRADIA,
         "filas": filas,
         "posiciones": posiciones if mostrar_pos else {},
         "analisis": an, "mtf": mtf,
@@ -374,7 +380,8 @@ def main():
             "vol30": float(u.vol30) if pd.notna(u.vol30) else None, "drawdown": float(u.drawdown),
             "estado": estado, "puntos": puntos, "notas": notas,
         })
-        alertas += evaluar_alertas(sim, df, cfg_al, pos)
+        if not INTRADIA:   # las alertas se evalúan solo con cierres
+            alertas += evaluar_alertas(sim, df, cfg_al, pos)
 
     if not filas:
         raise SystemExit("No se pudo bajar ningún activo: " + "; ".join(fallas))
@@ -397,7 +404,7 @@ def main():
         print("\n[demo] No se mandan mensajes.")
         return
     if alertas or cfg_al.get("resumen_diario", True):
-        asunto = f"{'⚠️ ' if alertas else ''}Tracker cripto · cierre {fecha}"
+        asunto = f"{'⚠️ ' if alertas else ''}Tracker cripto · {'precio actual' if INTRADIA else 'cierre ' + fecha}"
         enviado = False
         for fn, args in ((enviar_telegram, (texto,)), (enviar_correo, (asunto, texto))):
             try:

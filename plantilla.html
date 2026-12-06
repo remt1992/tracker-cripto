@@ -137,7 +137,7 @@ function analisis(){
 }
 
 
-document.getElementById("meta").textContent = `Cierre ${D.fecha} (UTC) · actualizado ${D.generado}`;
+document.getElementById("meta").textContent = D.intradia ? `Precio en vivo · ${D.generado} · el día en curso aún no cierra` : `Cierre ${D.fecha} (UTC) · actualizado ${D.generado}`;
 
 function cards(){
   document.getElementById("cards").innerHTML = D.filas.map(f => {
