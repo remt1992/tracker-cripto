@@ -13,6 +13,7 @@ import html as _html
 import json
 import math
 import os
+import re
 import smtplib
 import sys
 import time
@@ -349,6 +350,15 @@ def generar_dashboard(series, filas, posiciones, mostrar_pos, fecha, an=None, mt
     (RAIZ / "index.html").write_text(html, encoding="utf-8")   # GitHub Pages desde la raíz
 
 
+def ya_publicado(fecha):
+    """True si el dashboard publicado ya tiene este cierre (y no es una lectura en vivo)."""
+    p = RAIZ / "docs" / "index.html"
+    if not p.exists():
+        return False
+    m = re.search(r'const D = \{"fecha": "([0-9-]+)", "generado": "[^"]*", "intradia": (true|false)', p.read_text(encoding="utf-8"))
+    return bool(m and m.group(1) == fecha and m.group(2) == "false")
+
+
 # ---------------------------------------------------------------- main
 def main():
     cfg = yaml.safe_load((RAIZ / "config.yaml").read_text(encoding="utf-8"))
@@ -393,6 +403,9 @@ def main():
         alertas.append("❗ Fallas al bajar datos: " + "; ".join(fallas))
 
     fecha = max(f["fecha"] for f in filas)
+    if os.getenv("GITHUB_EVENT_NAME") == "schedule" and ya_publicado(fecha):
+        print(f"El cierre {fecha} ya se procesó en una corrida anterior; nada que hacer.")
+        return
     cfg_an = dict(cfg.get("analisis", {}))
     if DEMO:
         cfg_an["usar_claude"] = cfg_an.get("usar_claude", True) and bool(os.getenv("ANTHROPIC_API_KEY"))

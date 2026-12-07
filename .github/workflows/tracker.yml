@@ -2,7 +2,12 @@ name: Tracker diario
 
 on:
   schedule:
-    - cron: "30 0 * * *"     # 00:30 UTC = 18:30 CDMX, 30 min después del cierre diario cripto
+    # GitHub a veces retrasa o se salta corridas programadas: hay 4 intentos y
+    # el script solo manda el cierre una vez (los siguientes se saltan solos).
+    - cron: "37 0 * * *"     # 18:37 CDMX
+    - cron: "17 1 * * *"     # 19:17 CDMX (respaldo)
+    - cron: "47 2 * * *"     # 20:47 CDMX (respaldo)
+    - cron: "23 5 * * *"     # 23:23 CDMX (respaldo)
   workflow_dispatch:          # botón "Run workflow" para correrlo a mano
     inputs:
       intradia:
