@@ -403,7 +403,8 @@ def main():
         alertas.append("❗ Fallas al bajar datos: " + "; ".join(fallas))
 
     fecha = max(f["fecha"] for f in filas)
-    if os.getenv("GITHUB_EVENT_NAME") == "schedule" and ya_publicado(fecha):
+    forzar = os.getenv("FORZAR", "").lower() == "true"
+    if os.getenv("GITHUB_ACTIONS") and not INTRADIA and not forzar and ya_publicado(fecha):
         print(f"El cierre {fecha} ya se procesó en una corrida anterior; nada que hacer.")
         return
     cfg_an = dict(cfg.get("analisis", {}))
